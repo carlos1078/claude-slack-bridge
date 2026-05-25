@@ -8,6 +8,7 @@ services:
       - SLACK_BOT_TOKEN=${SLACK_BOT_TOKEN}
       - SLACK_APP_TOKEN=${SLACK_APP_TOKEN}
       - GH_TOKEN=${GITHUB_TOKEN}
+      - SUBPROCESS_TIMEOUT=${SUBPROCESS_TIMEOUT:-3600}
     group_add:
       - "988"
     volumes:
@@ -16,6 +17,8 @@ services:
       # always resolves the current inode (atomic host refreshes are invisible
       # to file bind mounts but not to directory bind mounts).
       - ${HOME}/.claude:/home/appuser/.claude-host:ro
+      # Mount host AWS credentials so agents can use the AWS CLI / SDKs
+      - ${HOME}/.aws:/home/appuser/.aws:ro
       # Mount all projects so claude -p can run from the correct project directory
       - ${PROJECTS_DIR}:/projects
       # Mount projects.json so edits on the host take effect after a restart
