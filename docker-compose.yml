@@ -17,10 +17,19 @@ services:
       # always resolves the current inode (atomic host refreshes are invisible
       # to file bind mounts but not to directory bind mounts).
       - ${HOME}/.claude:/home/appuser/.claude-host:ro
+      # Share per-project memory + history with host sessions, mounted at the
+      # SAME key paths the host uses (the PROJECTS_DIR mount below makes the
+      # container cwd match the host, so these keys line up). This makes
+      # container sessions first-class continuations of the host projects.
+      # appuser is uid 1000 == host user, so these rw mounts need no chown.
+      - ${HOME}/.claude/projects/-home-carlos-stockproject:/home/appuser/.claude/projects/-home-carlos-stockproject
+      - ${HOME}/.claude/projects/-home-carlos-stockproject-dev:/home/appuser/.claude/projects/-home-carlos-stockproject-dev
+      - ${HOME}/.claude/projects/-home-carlos-public-market:/home/appuser/.claude/projects/-home-carlos-public-market
       # Mount host AWS credentials so agents can use the AWS CLI / SDKs
       - ${HOME}/.aws:/home/appuser/.aws:ro
-      # Mount all projects so claude -p can run from the correct project directory
-      - ${PROJECTS_DIR}:/projects
+      # Mount all projects at the SAME absolute path the host uses, so git
+      # worktrees resolve and Claude project keys match across host/container.
+      - ${PROJECTS_DIR}:${PROJECTS_DIR}
       # Mount projects.json so edits on the host take effect after a restart
       - ./projects.json:/app/projects.json
       # Mount host Docker socket so the container can run Docker commands
