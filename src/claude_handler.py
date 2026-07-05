@@ -283,6 +283,7 @@ class ClaudeHandler:
     ) -> list[str]:
         cmd = [
             "claude", "-p",
+            "--model", "opus",
             "--dangerously-skip-permissions",
             "--strict-mcp-config",
             "--append-system-prompt", ClaudeHandler._FLOW_B_SYSTEM_PROMPT,
