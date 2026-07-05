@@ -159,6 +159,18 @@ class SlackDaemon:
 
     async def _post_response(self, channel: str, thread_ts: str, text: str) -> None:
         """Post a response to Slack, splitting if it exceeds the message length limit."""
+        # Claude can return an empty result (e.g. it only did tool work, was
+        # interrupted, or hit the subprocess timeout). Slack rejects a blank
+        # `text` with a `no_text` error, which would otherwise be swallowed by
+        # the caller's except block — the user sees no reply at all. Substitute
+        # a visible placeholder so the message is never silently dropped.
+        if not text or not text.strip():
+            logger.warning("Empty Claude response for thread %s — posting placeholder.", thread_ts)
+            text = (
+                "_(Claude returned an empty response — it may have timed out or "
+                "done only tool work. Try rephrasing your message.)_"
+            )
+
         if len(text) <= SLACK_MAX_MESSAGE_LENGTH:
             await self._app.client.chat_postMessage(
                 channel=channel, thread_ts=thread_ts, text=text, mrkdwn=True,
