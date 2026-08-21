@@ -26,6 +26,7 @@ services:
       - ${HOME}/.claude/projects/-home-carlos-stockproject:/home/appuser/.claude/projects/-home-carlos-stockproject
       - ${HOME}/.claude/projects/-home-carlos-stockproject-dev:/home/appuser/.claude/projects/-home-carlos-stockproject-dev
       - ${HOME}/.claude/projects/-home-carlos-public-market:/home/appuser/.claude/projects/-home-carlos-public-market
+      - ${HOME}/.claude/projects/-home-carlos-yufri:/home/appuser/.claude/projects/-home-carlos-yufri
       # Mount host AWS credentials so agents can use the AWS CLI / SDKs
       - ${HOME}/.aws:/home/appuser/.aws:ro
       # Mount all projects at the SAME absolute path the host uses, so git
