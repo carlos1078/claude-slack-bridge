@@ -64,8 +64,16 @@ RUN ARCH=$(dpkg --print-architecture) \
     && /tmp/aws/install \
     && rm -rf /tmp/aws /tmp/awscli.zip
 
-# Install Claude Code CLI and pnpm globally
-RUN npm install -g @anthropic-ai/claude-code pnpm
+# Install Claude Code CLI and pnpm globally. Docker caches this layer, so pass
+# a new value to pick up a newer release, e.g.:
+#   docker compose build --build-arg CLAUDE_CODE_VERSION=$(date +%s)
+# or pin an exact version with --build-arg CLAUDE_CODE_VERSION=2.1.296.
+ARG CLAUDE_CODE_VERSION=latest
+RUN case "$CLAUDE_CODE_VERSION" in \
+        [0-9]*.[0-9]*.[0-9]*) PKG="@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" ;; \
+        *) PKG="@anthropic-ai/claude-code@latest" ;; \
+    esac \
+    && npm install -g "$PKG" pnpm
 
 RUN useradd -m appuser && mkdir -p /home/appuser/.claude /home/appuser/.claude-host && chown appuser:appuser /home/appuser/.claude /home/appuser/.claude-host
 
