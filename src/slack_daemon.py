@@ -99,6 +99,9 @@ class SlackDaemon:
         if thread_ts:
             if thread_ts in self._active_threads:
                 return
+            if not text.strip():
+                await self._post_empty_input_prompt(channel, thread_ts)
+                return
             asyncio.create_task(self._handle_claude_thread_reply(channel, thread_ts, text))
             return
 
@@ -113,7 +116,30 @@ class SlackDaemon:
         message_ts: str = event.get("ts", "")
         if message_ts in self._active_threads:
             return
+        if not text:
+            await self._post_empty_input_prompt(channel, message_ts)
+            return
         asyncio.create_task(self._handle_claude_new_message(channel, message_ts, text))
+
+    async def _post_empty_input_prompt(self, channel: str, thread_ts: str) -> None:
+        """Ask for text instead of spawning the CLI with an empty prompt.
+
+        ``claude -p`` exits non-zero on empty input, which would surface to the
+        user as the generic error message — and on a new thread it would burn
+        the thread's one chance to start a session.
+        """
+        logger.info("Empty message text for thread %s — asking for input.", thread_ts)
+        try:
+            await self._app.client.chat_postMessage(
+                channel=channel,
+                thread_ts=thread_ts,
+                text=(
+                    "_(That message had no text for me to work with — "
+                    "add your question and I'll pick it up.)_"
+                ),
+            )
+        except Exception as exc:
+            logger.warning("Failed to post empty-input prompt to %s: %s", channel, exc)
 
     async def _handle_app_mention(self, event: dict[str, Any]) -> None:
         """Handle app_mention events (bot @mentioned in any channel)."""

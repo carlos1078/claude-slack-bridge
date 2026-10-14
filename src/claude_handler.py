@@ -141,12 +141,23 @@ class ClaudeHandler:
         project_dir, plugin_dir, github_token, project_env = self._get_project_config(channel, label)
 
         session_id = str(uuid.uuid4())
-        self._sessions[message_ts] = session_id
+        # Worktree choice is recorded up front so a reply arriving mid-run
+        # stays in the same project directory.
         self._thread_config[message_ts] = (project_dir, plugin_dir, github_token, project_env)
         logger.info("New Claude session %s for thread %s", session_id, message_ts)
 
         cmd = self._build_cmd(session_id=session_id, plugin_dir=plugin_dir)
-        return await self._run_claude(cmd, text, cwd=project_dir, github_token=github_token, project_env=project_env)
+        ok, response = await self._run_claude(
+            cmd, text, cwd=project_dir, github_token=github_token, project_env=project_env
+        )
+        # Map the thread to the session only once the CLI has actually written
+        # the conversation. A failed start leaves nothing for ``--resume`` to
+        # find, so recording it here would make every later reply in this
+        # thread fail permanently; leaving it unmapped lets the next reply take
+        # the thread-history fallback below instead.
+        if ok:
+            self._sessions[message_ts] = session_id
+        return response
 
     async def handle_thread_reply(self, channel: str, thread_ts: str, text: str) -> str:
         """Handle a threaded reply (resume existing session or fallback)."""
@@ -159,13 +170,19 @@ class ClaudeHandler:
         if session_id:
             logger.info("Resuming session %s for thread %s", session_id, thread_ts)
             cmd = self._build_cmd(resume=session_id, plugin_dir=plugin_dir)
-            return await self._run_claude(cmd, text, cwd=project_dir, github_token=github_token, project_env=project_env)
+            _ok, response = await self._run_claude(
+                cmd, text, cwd=project_dir, github_token=github_token, project_env=project_env
+            )
+            return response
 
         # Fallback: session lost (container restart) — use thread history as context.
         logger.info("No session for thread %s, falling back to thread history.", thread_ts)
         prompt = await self._build_thread_prompt(channel, thread_ts)
         cmd = self._build_cmd(plugin_dir=plugin_dir)
-        return await self._run_claude(cmd, prompt, cwd=project_dir, github_token=github_token, project_env=project_env)
+        _ok, response = await self._run_claude(
+            cmd, prompt, cwd=project_dir, github_token=github_token, project_env=project_env
+        )
+        return response
 
     # ------------------------------------------------------------------
     # Internals
@@ -304,8 +321,13 @@ class ClaudeHandler:
         cwd: str | None = None,
         github_token: str | None = None,
         project_env: dict[str, str] | None = None,
-    ) -> str:
-        """Spawn a ``claude -p`` subprocess and return the response text."""
+    ) -> tuple[bool, str]:
+        """Spawn a ``claude -p`` subprocess.
+
+        Returns ``(ok, text)`` where *ok* is False if the CLI never produced a
+        response — callers use it to avoid recording state that assumes the
+        run succeeded. *text* is always safe to post to Slack.
+        """
         env = os.environ.copy()
         # Strip tokens that must never be reachable by the Claude subprocess.
         # A prompt-injection attack could otherwise instruct Claude to exfiltrate them.
@@ -327,7 +349,7 @@ class ClaudeHandler:
             )
         except FileNotFoundError:
             logger.error("claude CLI not found — is it installed and in PATH?")
-            return "Sorry, the Claude CLI is not available."
+            return False, "Sorry, the Claude CLI is not available."
 
         try:
             stdout_bytes, stderr_bytes = await asyncio.wait_for(
@@ -338,7 +360,7 @@ class ClaudeHandler:
             process.kill()
             await process.wait()
             logger.error("Claude subprocess timed out after %ds", SUBPROCESS_TIMEOUT)
-            return "Sorry, the request timed out. Please try again."
+            return False, "Sorry, the request timed out. Please try again."
 
         if process.returncode != 0:
             stderr_text = stderr_bytes.decode("utf-8", errors="replace").strip()
@@ -347,10 +369,10 @@ class ClaudeHandler:
                 "Claude CLI failed (rc=%d) stderr: %s | stdout: %s | cmd: %s | prompt: %r",
                 process.returncode, stderr_text, stdout_text, cmd, prompt[:200],
             )
-            return "Sorry, I encountered an error processing your request."
+            return False, "Sorry, I encountered an error processing your request."
 
         stdout_text = stdout_bytes.decode("utf-8", errors="replace").strip()
-        return self._parse_response(stdout_text)
+        return True, self._parse_response(stdout_text)
 
     @staticmethod
     def _parse_response(raw: str) -> str:
