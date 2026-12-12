@@ -24,6 +24,29 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# Install shared libraries Playwright's Chromium (headless shell and full
+# build) needs at runtime, plus a base font so pages render text
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libglib2.0-0t64 \
+        libnss3 \
+        libnspr4 \
+        libatk1.0-0t64 \
+        libatk-bridge2.0-0t64 \
+        libatspi2.0-0t64 \
+        libdbus-1-3 \
+        libgbm1 \
+        libxkbcommon0 \
+        libxcomposite1 \
+        libxdamage1 \
+        libxfixes3 \
+        libxrandr2 \
+        libcups2t64 \
+        libpango-1.0-0 \
+        libcairo2 \
+        fonts-liberation \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install Eclipse Temurin 17 JDK, Docker CLI, Docker Compose plugin, Terraform, Stripe CLI
 RUN mkdir -p /etc/apt/keyrings \
     && wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public \
