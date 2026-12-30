@@ -106,6 +106,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Python packages for agents' own scripts (not used by the bridge itself)
+RUN pip install --no-cache-dir matplotlib
+
 # Copy application source and project config
 COPY src/ ./src/
 COPY projects.json .
